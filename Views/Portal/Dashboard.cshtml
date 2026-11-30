@@ -1,0 +1,233 @@
+@{
+    ViewData["Title"] = "لوحة الإدارة والموظفين";
+    string activeTab = ViewBag.ActiveTab ?? "orders";
+    bool isAdmin = User.IsInRole("Admin");
+    bool canOrders = User.FindFirst("PermOrders")?.Value == "True";
+    bool canPublish = User.FindFirst("PermPublish")?.Value == "True";
+    bool canPrice = User.FindFirst("PermPrice")?.Value == "True";
+
+    var orders = ViewBag.Orders as List<Order> ?? new();
+    var menu = ViewBag.Menu as List<MenuItem> ?? new();
+    var posts = ViewBag.Posts as List<Post> ?? new();
+    var coupons = ViewBag.Coupons as List<Coupon> ?? new();
+    var staff = ViewBag.Staff as List<StaffUser> ?? new();
+
+    string[] stgPickup = { "جديد", "قيد التجهيز", "جاري التغليف", "جاهز ✓" };
+    string[] stgDelivery = { "جديد", "قيد التجهيز", "خرج للتوصيل", "تم التوصيل ✓" };
+    string[] advPickup = { "▶ بدء التجهيز", "📦 تم التجهيز · تغليف", "🔔 جاهز للاستلام" };
+    string[] advDelivery = { "▶ بدء التجهيز", "🛵 خرج للتوصيل", "✅ تم التوصيل" };
+}
+
+<div class="pt-top">
+  <b>GOSTA · @(isAdmin ? "الإدارة" : "شاشة الموظف") — @User.Identity?.Name</b>
+  <span class="pr">
+    <a class="pb o" asp-controller="Home" asp-action="Index">الموقع</a>
+    <a class="pb r" asp-action="Logout">خروج</a>
+  </span>
+</div>
+
+<div class="pt-tabs">
+  @if (canOrders)
+  {
+    <a class="pb tab @(activeTab == "orders" ? "on" : "")" asp-action="Dashboard" asp-route-tab="orders">الطلبات</a>
+  }
+  @if (canPublish)
+  {
+    <a class="pb tab @(activeTab == "posts" ? "on" : "")" asp-action="Dashboard" asp-route-tab="posts">المنشورات</a>
+  }
+  @if (canPrice)
+  {
+    <a class="pb tab @(activeTab == "prices" ? "on" : "")" asp-action="Dashboard" asp-route-tab="prices">الأسعار</a>
+  }
+  @if (isAdmin)
+  {
+    <a class="pb tab @(activeTab == "staff" ? "on" : "")" asp-action="Dashboard" asp-route-tab="staff">الموظفون</a>
+    <a class="pb tab @(activeTab == "coupons" ? "on" : "")" asp-action="Dashboard" asp-route-tab="coupons">أكواد الخصم</a>
+    <a class="pb tab @(activeTab == "analytics" ? "on" : "")" asp-action="Dashboard" asp-route-tab="analytics">التحليلات</a>
+  }
+</div>
+
+<div class="pt-body">
+  @if (activeTab == "orders" && canOrders)
+  {
+    var activeOrders = orders.Where(o => o.StageIndex < 3).ToList();
+    var doneOrders = orders.Where(o => o.StageIndex >= 3).OrderByDescending(o => o.CreatedAt).Take(8).ToList();
+
+    <h3 class="ph">على الدور (@activeOrders.Count)</h3>
+    <div class="pgrid">
+      @foreach (var o in activeOrders)
+      {
+        var isPickup = o.Mode == "pickup";
+        <div class="pc @(o.StageIndex == 0 ? "new" : "")">
+          <div class="pr" style="justify-content:space-between">
+            <span class="chip">@o.OrderNumber</span>
+            <span class="chip">@(isPickup ? stgPickup[o.StageIndex] : stgDelivery[o.StageIndex])</span>
+          </div>
+          <b>@(isPickup ? "🏪 استلام" : "🛵 توصيل") · @o.BranchName</b>
+          <div>@string.Join(" · ", o.Items.Select(i => $"{i.MenuItemName} ×{i.Quantity}"))</div>
+          <small class="mute">
+            @(isPickup ? $"كود الكاونتر: {o.PickupCode} {o.CustomerNote}" : $"{o.DeliveryAddress} · {o.CustomerPhone}")
+          </small>
+          <small class="mute">@o.Total.ToString("0.00") د.أ</small>
+          <form method="post" asp-action="AdvanceOrder">
+            <input type="hidden" name="id" value="@o.Id" />
+            <button type="submit" class="pb g" style="width:100%">@(isPickup ? advPickup[o.StageIndex] : advDelivery[o.StageIndex])</button>
+          </form>
+        </div>
+      }
+    </div>
+
+    @if (doneOrders.Any())
+    {
+      <h3 class="ph">آخر المكتملة</h3>
+      <div class="pgrid">
+        @foreach (var o in doneOrders)
+        {
+          <div class="pc">
+            <div class="pr" style="justify-content:space-between">
+              <span class="chip">@o.OrderNumber</span>
+              <span class="chip">مكتمل ✓</span>
+            </div>
+            <b>@o.BranchName</b>
+            <div>@string.Join(" · ", o.Items.Select(i => $"{i.MenuItemName} ×{i.Quantity}"))</div>
+            <small class="mute">@o.Total.ToString("0.00") د.أ</small>
+          </div>
+        }
+      </div>
+    }
+  }
+  else if (activeTab == "posts" && canPublish)
+  {
+    <form method="post" asp-action="AddPost" enctype="multipart/form-data" class="pc">
+      <textarea class="pi" name="text" rows="3" placeholder="نص المنشور..."></textarea>
+      <input class="pi" name="mediaFile" type="file" accept="image/*,video/*" />
+      <input class="pi" name="videoUrl" dir="ltr" placeholder="أو رابط فيديو mp4 (https://...)" />
+      <button type="submit" class="pb">نشر</button>
+    </form>
+
+    <h3 class="ph">المنشورات (@posts.Count)</h3>
+    <div class="pgrid">
+      @foreach (var p in posts)
+      {
+        <div class="pc">
+          @if (p.MediaType == "image")
+          {
+            <img src="@p.MediaUrl" alt="" style="width:100%;border-radius:10px" />
+          }
+          else if (p.MediaType == "video")
+          {
+            <video src="@p.MediaUrl" controls style="width:100%;border-radius:10px"></video>
+          }
+          <p>@p.Text</p>
+          <small class="mute">بواسطة: @p.CreatedBy</small>
+          <form method="post" asp-action="DeletePost">
+            <input type="hidden" name="id" value="@p.Id" />
+            <button type="submit" class="pb r">حذف</button>
+          </form>
+        </div>
+      }
+    </div>
+  }
+  else if (activeTab == "prices" && canPrice)
+  {
+    <div class="pgrid">
+      @foreach (var m in menu)
+      {
+        <form method="post" asp-action="UpdatePrice" class="pc">
+          <b>@m.Name</b>
+          <input type="hidden" name="id" value="@m.Id" />
+          <div class="pr">
+            <input class="pi" type="number" step="0.05" min="0" name="price" value="@m.Price.ToString("0.00")" style="flex:1" />
+            <button type="submit" class="pb">حفظ</button>
+          </div>
+        </form>
+      }
+    </div>
+  }
+  else if (activeTab == "staff" && isAdmin)
+  {
+    <form method="post" asp-action="AddStaff" class="pc">
+      <b>إضافة موظف</b>
+      <input class="pi" name="fullName" placeholder="الاسم الكامل" required />
+      <input class="pi" name="username" dir="ltr" placeholder="اسم المستخدم" required />
+      <input class="pi" name="password" dir="ltr" placeholder="كلمة المرور" required />
+      <div class="pr">
+        <label><input type="checkbox" name="canOrders" value="true" checked /> الطلبات</label>
+        <label><input type="checkbox" name="canPublish" value="true" /> النشر</label>
+        <label><input type="checkbox" name="canPrice" value="true" /> تعديل الأسعار</label>
+      </div>
+      <button type="submit" class="pb">إضافة</button>
+    </form>
+
+    <h3 class="ph">الموظفون</h3>
+    <div class="pgrid">
+      @foreach (var s in staff)
+      {
+        <div class="pc">
+          <b>@s.FullName</b>
+          <small class="mute" dir="ltr">@s.Username</small>
+          <small class="mute">
+            @(s.CanManageOrders ? "طلبات " : "")
+            @(s.CanPublishPosts ? "نشر " : "")
+            @(s.CanEditPrices ? "أسعار" : "")
+          </small>
+          <form method="post" asp-action="DeleteStaff">
+            <input type="hidden" name="id" value="@s.Id" />
+            <button type="submit" class="pb r">حذف</button>
+          </form>
+        </div>
+      }
+    </div>
+  }
+  else if (activeTab == "coupons" && isAdmin)
+  {
+    <form method="post" asp-action="CreateCoupon" class="pc">
+      <b>كود خصم جديد</b>
+      <input class="pi" name="code" dir="ltr" placeholder="الكود (مثال: GOSTA10)" required />
+      <input class="pi" name="percent" type="number" min="1" max="100" placeholder="نسبة الخصم %" required />
+      <select class="pi" name="scope">
+        <option value="all">كل الأصناف</option>
+        <option value="sel">أصناف محددة (اختر أدناه)</option>
+      </select>
+      <div class="pr" style="max-height:140px;overflow:auto">
+        @foreach (var m in menu)
+        {
+          <label style="width:46%"><input type="checkbox" name="selectedIds" value="@m.Id" /> @m.Name</label>
+        }
+      </div>
+      <button type="submit" class="pb">إنشاء</button>
+    </form>
+
+    <h3 class="ph">الأكواد</h3>
+    <div class="pgrid">
+      @foreach (var c in coupons)
+      {
+        <div class="pc">
+          <span class="chip">@c.Code · @c.DiscountPercent%</span>
+          <small class="mute">@(c.ApplicableMenuItemIds == "all" ? "كل الأصناف" : "أصناف محددة") · @(c.IsActive ? "فعال" : "موقوف")</small>
+          <div class="pr">
+            <form method="post" asp-action="ToggleCoupon">
+              <input type="hidden" name="id" value="@c.Id" />
+              <button type="submit" class="pb o">@(c.IsActive ? "إيقاف" : "تفعيل")</button>
+            </form>
+            <form method="post" asp-action="DeleteCoupon">
+              <input type="hidden" name="id" value="@c.Id" />
+              <button type="submit" class="pb r">حذف</button>
+            </form>
+          </div>
+        </div>
+      }
+    </div>
+  }
+  else if (activeTab == "analytics" && isAdmin)
+  {
+    var totalRev = orders.Sum(o => o.Total);
+    var count = orders.Count;
+    var avg = count > 0 ? totalRev / count : 0m;
+    <div class="an">
+      <div class="cd s4"><small class="mute">إجمالي الدخل</small><div class="anum">@totalRev.ToString("0.00") د.أ</div></div>
+      <div class="cd s4"><small class="mute">عدد الطلبات</small><div class="anum">@count</div></div>
+      <div class="cd s4"><small class="mute">متوسط الطلب</small><div class="anum">@avg.ToString("0.00") د.أ</div></div>
+    </div>
+  }
+</div>

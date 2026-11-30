@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>@ViewData["Title"] — جوستا كوفي آند مور | GOSTA COFFEE &amp; MORE</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="جوستا كوفي آند مور — طعم القهوة الحقيقي في الزرقاء. قهوة مختصة، سبانيش لاتيه، آيس كوفي، سموذي وموهيتو، وحلويات طازجة في فروعنا بالزرقاء." />
+  <meta name="theme-color" content="#0B2B22" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=JetBrains+Mono:wght@400;500&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  @RenderBody()
+
+  @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

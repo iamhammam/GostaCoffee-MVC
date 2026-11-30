@@ -1,0 +1,18 @@
+@{
+    ViewData["Title"] = "دخول الموظفين والإدارة";
+}
+
+<div class="plogin">
+  <h2>لوحة التحكم · GOSTA</h2>
+  @if (ViewBag.Error != null)
+  {
+    <div style="color:#e58a80;font-weight:700;">@ViewBag.Error</div>
+  }
+  <form method="post" asp-action="Login" style="display:flex;flex-direction:column;gap:12px;">
+    <input class="pi" name="username" placeholder="اسم المستخدم" dir="ltr" autocomplete="off" required />
+    <input class="pi" name="password" type="password" placeholder="كلمة المرور" dir="ltr" required />
+    <button type="submit" class="pb">دخول</button>
+  </form>
+  <a class="mute" asp-controller="Home" asp-action="Index">← العودة للموقع</a>
+  <small class="mute">تجريبي: admin / admin123 أو barista / 1234</small>
+</div>
